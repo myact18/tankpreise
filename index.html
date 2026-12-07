@@ -73,6 +73,7 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 #map.lo .flag:not(.top):not(.fav){width:12px;height:12px;padding:0;border-radius:50%;font-size:0;bottom:-6px}
 #map.lo .flag:not(.top):not(.fav)::after{display:none}
 #map .leaflet-control-attribution{font-size:11px}
+@media(prefers-color-scheme:dark){#map .leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) brightness(.85) contrast(.9)}}
 .you{position:absolute;left:-8px;top:-8px;width:16px;height:16px;border-radius:50%;background:#257de0;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
 .leaflet-popup-content{color:#14181d;font:15px/1.4 Barlow,system-ui,sans-serif;margin:12px 14px}
 .pop b,.pop span{display:block}
@@ -581,15 +582,12 @@ function renderCheap(){
 
 /* ---------- Karte ---------- */
 let MAP = null, mapLayer = null, mapKey = '';
-const darkQ = matchMedia('(prefers-color-scheme: dark)');
-const tileUrl = () => 'https://{s}.basemaps.cartocdn.com/' + (darkQ.matches ? 'dark_all' : 'rastertiles/voyager') + '/{z}/{x}/{y}{r}.png';
 function renderMap(){
   const LF = window.L, box = $('#map');
   if (!LF) { box.innerHTML = '<p class="empty">Die Karte konnte gerade nicht geladen werden.</p>'; return; }
   if (!MAP) {
     MAP = LF.map(box, {scrollWheelZoom:false});
-    const tiles = LF.tileLayer(tileUrl(), {maxZoom:19, subdomains:'abcd', attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende © <a href="https://carto.com/attributions">CARTO</a>'}).addTo(MAP);
-    darkQ.addEventListener('change', () => tiles.setUrl(tileUrl()));
+    LF.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende'}).addTo(MAP);
     mapLayer = LF.layerGroup().addTo(MAP);
     new ResizeObserver(() => MAP.invalidateSize()).observe(box);
     box.addEventListener('click', e => { const b = e.target.closest('[data-fav]'); if (b) { MAP.closePopup(); toggleFav(b.dataset.fav); } });
