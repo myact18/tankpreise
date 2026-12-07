@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css">
 <style>
 /* VOICE   everyday tool, glanced at on the phone before driving off
    IDEA    the roadside price pylon: dark panel, big condensed numerals, the small raised 9
@@ -59,6 +60,29 @@ button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid
 .row.rank .ad{white-space:normal}
 .who .ad a{color:var(--signink)}
 .dot{width:10px;height:10px;border-radius:50%;flex:none}
+.mapcard{padding:0;overflow:hidden}
+.mapcard .cardhead{padding:18px 18px 0}
+#map{height:clamp(340px,50vw,520px);margin-top:12px;background:var(--soft);z-index:0;font:inherit}
+#map .empty{padding:40px 18px;text-align:center}
+.flag{--fbg:#fff;position:absolute;left:0;bottom:7px;transform:translateX(-50%);background:var(--fbg);color:#14181d;border-radius:6px;padding:2px 7px 1px;font:700 16px/1.2 var(--num);white-space:nowrap;box-shadow:0 0 0 1px rgba(0,0,0,.28),0 2px 4px rgba(0,0,0,.25);cursor:pointer}
+.flag::after{content:"";position:absolute;left:50%;bottom:-6px;margin-left:-6px;border-left:6px solid transparent;border-right:6px solid transparent;border-top:6px solid var(--fbg)}
+.flag sup{font-size:.6em;vertical-align:.55em;line-height:0}
+.flag.top{--fbg:#ffc21a;font-size:18px}
+.flag.closed{--fbg:#dfe2e5;color:#5b6168;font-size:13px;font-weight:600}
+.flag .st{margin-right:3px;-webkit-text-stroke:.6px #14181d}
+#map.lo .flag:not(.top):not(.fav){width:12px;height:12px;padding:0;border-radius:50%;font-size:0;bottom:-6px}
+#map.lo .flag:not(.top):not(.fav)::after{display:none}
+#map .leaflet-control-attribution{font-size:11px}
+.you{position:absolute;left:-8px;top:-8px;width:16px;height:16px;border-radius:50%;background:#257de0;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.leaflet-popup-content{color:#14181d;font:15px/1.4 Barlow,system-ui,sans-serif;margin:12px 14px}
+.pop b,.pop span{display:block}
+.pop span{color:#5b6168;font-size:14px}
+.pop .pp{font:700 26px/1.1 var(--num);margin:6px 0 2px}
+.pop .pp sup{font-size:.55em;vertical-align:.6em;line-height:0}
+.pop .pp small{font:600 13px Barlow,system-ui,sans-serif;color:#5b6168}
+.pop button{margin-top:8px;border:1px solid #c4c8cc;background:#fff;color:#14181d;border-radius:6px;padding:5px 10px;min-height:34px;cursor:pointer;font:600 14px Barlow,system-ui,sans-serif}
+.maplegend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:10px 18px 14px;color:var(--ink2);font-size:14px}
+.maplegend i{display:inline-block;width:16px;height:11px;border-radius:3px;margin-right:6px;vertical-align:-1px;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
 .minibtn{display:block;margin:4px 0 0 auto;background:transparent;border:1px solid var(--signrule);border-radius:6px;padding:3px 8px;min-height:30px;color:var(--signink);font-size:13px;cursor:pointer;white-space:nowrap}
 .grid2b{display:grid;gap:20px}
 .hero{padding-top:12px}
@@ -198,6 +222,15 @@ pre{overflow-x:auto;background:var(--soft);border:1px solid var(--rule);border-r
  </section>
  <section class="band chartband">
   <div class="wrap">
+   <div class="card mapcard">
+    <div class="cardhead"><h2>Karte</h2><p class="sub" id="mapSub"></p></div>
+    <div id="map" role="region" aria-label="Karte der Tankstellen mit Preisen"></div>
+    <div class="maplegend"><span><i style="background:#ffc21a"></i>die 3 günstigsten</span><span><i style="background:#fff"></i>geöffnet</span><span><i style="background:#dfe2e5"></i>geschlossen</span><span>★ Favorit</span></div>
+   </div>
+  </div>
+ </section>
+ <section class="band chartband">
+  <div class="wrap">
    <div class="card">
     <div class="cardhead">
      <h2 id="chartTitle">Verlauf</h2>
@@ -251,6 +284,7 @@ pre{overflow-x:auto;background:var(--soft);border:1px solid var(--rule);border-r
   <p id="raw"></p>
  </div>
 </footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js"></script>
 <script>
 {
 const $ = s => document.querySelector(s);
@@ -544,6 +578,51 @@ function renderCheap(){
   $('#cheap').innerHTML = html;
   $('#cheap').querySelectorAll('[data-add]').forEach(b => { b.onclick = () => toggleFav(b.dataset.add); });
 }
+
+/* ---------- Karte ---------- */
+let MAP = null, mapLayer = null, mapKey = '';
+const darkQ = matchMedia('(prefers-color-scheme: dark)');
+const tileUrl = () => 'https://{s}.basemaps.cartocdn.com/' + (darkQ.matches ? 'dark_all' : 'rastertiles/voyager') + '/{z}/{x}/{y}{r}.png';
+function renderMap(){
+  const LF = window.L, box = $('#map');
+  if (!LF) { box.innerHTML = '<p class="empty">Die Karte konnte gerade nicht geladen werden.</p>'; return; }
+  if (!MAP) {
+    MAP = LF.map(box, {scrollWheelZoom:false});
+    const tiles = LF.tileLayer(tileUrl(), {maxZoom:19, subdomains:'abcd', attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende © <a href="https://carto.com/attributions">CARTO</a>'}).addTo(MAP);
+    darkQ.addEventListener('change', () => tiles.setUrl(tileUrl()));
+    mapLayer = LF.layerGroup().addTo(MAP);
+    new ResizeObserver(() => MAP.invalidateSize()).observe(box);
+    box.addEventListener('click', e => { const b = e.target.closest('[data-fav]'); if (b) { MAP.closePopup(); toggleFav(b.dataset.fav); } });
+    MAP.on('zoomend', () => box.classList.toggle('lo', MAP.getZoom() < 13));
+  }
+  mapLayer.clearLayers();
+  const o = origin(), nfav = Object.keys(S.fav).length;
+  const rows = Object.keys(S.stations).filter(id => hasXY(S.stations[id]) && inRad(id)).map(id => ({id, ...current(id), d:distOf(id)}));
+  const open = rows.filter(r => r.open && isFinite(r.v)).sort((a, b) => a.v - b.v);
+  const rank = new Map(open.map((r, i) => [r.id, i]));
+  for (const r of rows) {
+    const m = S.stations[r.id], fav = r.id in S.fav, lb = label(r.id), rk = rank.has(r.id) ? rank.get(r.id) : -1;
+    const cls = 'flag' + (rk >= 0 && rk < 3 ? ' top' : '') + (rk < 0 ? ' closed' : '') + (fav ? ' fav' : '');
+    const star = fav ? '<span class="st" style="color:var(--ss' + (S.fav[r.id] + 1) + ')">★</span>' : '';
+    const icon = LF.divIcon({className:'', html:'<div class="' + cls + '">' + star + (rk >= 0 ? priceHTML(r.v) : 'zu') + '</div>', iconSize:[0, 0], iconAnchor:[0, 0]});
+    const pop = '<div class="pop"><b>' + esc(lb.main) + '</b><span>' + esc(lb.sub) + '</span>'
+      + '<div class="pp">' + (isFinite(r.v) ? priceHTML(r.v) + ' €' : '–') + (r.open ? '' : ' <small>geschlossen</small>') + '</div>'
+      + '<span>' + [km(r.d), route(r.id)].filter(Boolean).join(' · ') + '</span>'
+      + (fav ? '<button type="button" data-fav="' + esc(r.id) + '">Favorit entfernen</button>' : nfav < MAXFAV ? '<button type="button" data-fav="' + esc(r.id) + '">★ Merken</button>' : '') + '</div>';
+    LF.marker([+m.lat, +m.lng], {icon, title:lb.main, zIndexOffset:rk >= 0 ? 1000 - rk : -1000}).bindPopup(pop, {offset:[0, -26]}).addTo(mapLayer);
+  }
+  if (!o.center) LF.marker([o.lat, o.lng], {icon:LF.divIcon({className:'', html:'<div class="you"></div>', iconSize:[0, 0], iconAnchor:[0, 0]}), interactive:false, zIndexOffset:2000}).addTo(mapLayer);
+  if (S.rad) LF.circle([o.lat, o.lng], {radius:S.rad * 1000, color:'#257de0', weight:1.5, dashArray:'4 6', fill:false, interactive:false}).addTo(mapLayer);
+  $('#mapSub').textContent = FUELS[S.fuel] + ' · ' + rows.length + ' Tankstellen ' + (S.rad ? 'bis ' + S.rad + ' km ' + around(o) : 'im ganzen Gebiet') + '. Hineinzoomen zeigt alle Preise, Antippen die Details.';
+  const key = [o.lat, o.lng, S.rad].join();
+  if (key !== mapKey && box.clientHeight) {
+    mapKey = key;
+    if (S.rad) MAP.fitBounds(LF.latLng(o.lat, o.lng).toBounds(S.rad * 2000), {padding:[8, 8]});
+    else if (rows.length) MAP.fitBounds(LF.latLngBounds(rows.map(r => [+S.stations[r.id].lat, +S.stations[r.id].lng])), {padding:[24, 24]});
+    else MAP.setView([o.lat, o.lng], 12);
+  }
+  box.classList.toggle('lo', MAP.getZoom() < 13);
+}
 function renderSign(){
   const ids = favIds();
   const rows = ids.map(id => ({id, ...current(id)})).sort((a, b) => (b.open - a.open) || ((isFinite(a.v) ? a.v : 9) - (isFinite(b.v) ? b.v : 9)));
@@ -802,7 +881,7 @@ function renderList(){
 /* ---------- Ablauf ---------- */
 function safe(fn){ try { fn(); } catch (e) { console.error(fn.name, e); } }
 function renderAll(){
-  [renderTop, renderSign, renderCheap, renderChart, renderBest, renderStats, renderList].forEach(safe);
+  [renderTop, renderSign, renderCheap, renderMap, renderChart, renderBest, renderStats, renderList].forEach(safe);
   const last = S.months[S.months.length - 1];
   $('#raw').innerHTML = !S.demo && last ? 'Rohdaten: <a href="data/' + esc(last) + '.csv">' + esc(last) + '.csv</a> · <a href="data/stations.json">stations.json</a>' : '';
 }
