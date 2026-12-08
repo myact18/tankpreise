@@ -47,11 +47,10 @@ jobs:
           done
           exit 1
 
+  # Die Webseite liest die Preise direkt aus dem Repository.
+  # Neu veröffentlicht wird sie deshalb nur, wenn sich ihr Code ändert.
   deploy:
-    needs: record
-    if: >-
-      !cancelled() && needs.record.result != 'failure' &&
-      (github.event_name != 'schedule' || needs.record.outputs.changed == 'true')
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
