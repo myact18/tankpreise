@@ -301,6 +301,9 @@ const store = {
 };
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const num = v => (v === '' || v == null) ? NaN : +v;
+/* Daten direkt aus dem Repository lesen (immer aktuell), sonst die mitveröffentlichte Kopie */
+const RAW = (() => { const h = location.hostname, repo = location.pathname.split('/').filter(Boolean)[0]; return h.endsWith('.github.io') && repo ? 'https://raw.githubusercontent.com/' + h.split('.')[0] + '/' + repo + '/main/data/' : ''; })();
+let DATA = RAW || 'data/';
 async function getJSON(u){ const r = await fetch(u, {cache:'no-cache'}); if (!r.ok) throw new Error(u + ' ' + r.status); return r.json(); }
 async function getText(u){ const r = await fetch(u, {cache:'no-cache'}); if (!r.ok) throw new Error(u + ' ' + r.status); return r.text(); }
 
@@ -409,7 +412,7 @@ async function ensureMonths(span){
   const want = S.months.filter(m => span === Infinity || m >= monthKey(S.now - span - 2 * D));
   const todo = want.filter(m => !S.loaded.has(m));
   if (!todo.length) return;
-  const texts = await Promise.all(todo.map(m => getText('data/' + m + '.csv').catch(() => '')));
+  const texts = await Promise.all(todo.map(m => getText(DATA + m + '.csv').catch(() => '')));
   texts.forEach((t, i) => { addCSV(t); S.loaded.add(todo[i]); });
   finishLoad();
 }
@@ -881,7 +884,7 @@ function safe(fn){ try { fn(); } catch (e) { console.error(fn.name, e); } }
 function renderAll(){
   [renderTop, renderSign, renderCheap, renderMap, renderChart, renderBest, renderStats, renderList].forEach(safe);
   const last = S.months[S.months.length - 1];
-  $('#raw').innerHTML = !S.demo && last ? 'Rohdaten: <a href="data/' + esc(last) + '.csv">' + esc(last) + '.csv</a> · <a href="data/stations.json">stations.json</a>' : '';
+  $('#raw').innerHTML = !S.demo && last ? 'Rohdaten: <a href="' + esc(DATA + last) + '.csv">' + esc(last) + '.csv</a> · <a href="' + esc(DATA) + 'stations.json">stations.json</a>' : '';
 }
 function bind(){
   $('#fuel').onclick = e => { const b = e.target.closest('button'); if (!b) return; S.fuel = b.dataset.f; store.set('tk-fuel', S.fuel); renderAll(); };
@@ -934,9 +937,11 @@ function bind(){
   ro.observe($('#chart')); ro.observe($('#best'));
 }
 async function load(){
-  const [cfg, index, latest, stations] = await Promise.all([
-    getJSON('config.json').catch(() => ({})), getJSON('data/index.json'), getJSON('data/latest.json'), getJSON('data/stations.json')
-  ]);
+  const cfg = await getJSON('config.json').catch(() => ({}));
+  const files = () => Promise.all(['index', 'latest', 'stations'].map(n => getJSON(DATA + n + '.json')));
+  let index, latest, stations;
+  try { [index, latest, stations] = await files(); }
+  catch (e) { if (DATA === 'data/') throw e; DATA = 'data/'; [index, latest, stations] = await files(); }
   S.cfg = cfg || {}; S.months = (index.months || []).slice().sort(); S.latest = latest; S.stations = stations || {};
   S.now = Date.parse(latest.fetched_at);
   if (!S.months.length || !isFinite(S.now)) throw new Error('noch keine Daten');
@@ -946,7 +951,7 @@ async function load(){
 async function refresh(){
   if (S.demo || document.hidden) return;
   try {
-    const latest = await getJSON('data/latest.json');
+    const latest = await getJSON(DATA + 'latest.json');
     if (latest.fetched_at === S.latest.fetched_at) { renderTop(); return; }
     await load(); renderAll();
   } catch (e) { console.warn('Aktualisierung fehlgeschlagen', e); }
