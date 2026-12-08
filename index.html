@@ -543,7 +543,7 @@ function renderTop(){
   const ago = Math.round((Date.now() - S.now) / 60e3);
   const when = dayStart(S.now) === dayStart(Date.now()) ? fT.format(S.now) + ' Uhr' : fFull.format(S.now) + ' Uhr';
   $('#meta').textContent = 'Stand ' + when + (ago >= 1 && ago < 120 ? ' (vor ' + ago + ' Min.)' : '') + ' · ' + n + ' Tankstellen im Umkreis von ' + (S.cfg.radius_km || 10) + ' km';
-  const stale = !S.demo && ago > 90;
+  const stale = !S.demo && ago > 180;
   $('#stale').hidden = !stale;
   if (stale) $('#stale').textContent = 'Seit ' + Math.round(ago / 60) + ' Std. keine neuen Daten – läuft der GitHub-Workflow noch?';
   document.querySelectorAll('#fuel button').forEach(b => b.setAttribute('aria-pressed', b.dataset.f === S.fuel));
