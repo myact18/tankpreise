@@ -100,8 +100,9 @@ def main():
         log("warning", f"Tankerkönig nicht erreichbar, nächster Versuch beim nächsten Lauf: {err}")
         return 0
     if not res.get("ok"):
-        log("error", f"Tankerkönig meldet: {res.get('message', 'unbekannter Fehler')}")
-        return 1
+        # Kein harter Fehler: die Webseite zeigt einen Hinweis, wenn länger keine Daten kommen.
+        log("warning", f"Tankerkönig meldet: {res.get('message', 'unbekannter Fehler')}")
+        return 0
 
     now = datetime.now(timezone.utc).replace(microsecond=0)
     ts = now.strftime("%Y-%m-%dT%H:%M:%SZ")
