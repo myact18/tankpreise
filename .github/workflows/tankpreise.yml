@@ -13,9 +13,12 @@ concurrency:
   group: tankpreise
   cancel-in-progress: false
 
+# Keine Fehler-Mails: ein gescheiterter Lauf gilt nicht als Fehlschlag.
+# Bleiben neue Daten länger aus, zeigt die Webseite oben einen Hinweis.
 jobs:
   record:
     if: github.event_name != 'push'
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -51,6 +54,7 @@ jobs:
   # Neu veröffentlicht wird sie deshalb nur, wenn sich ihr Code ändert.
   deploy:
     if: github.event_name == 'push'
+    continue-on-error: true
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -92,4 +96,14 @@ jobs:
 
       - id: deployment
         if: steps.pages.outputs.enabled == 'true'
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+
+      # GitHub findet das eben hochgeladene Paket manchmal erst Sekunden später
+      - name: Kurz warten und erneut versuchen
+        if: steps.pages.outputs.enabled == 'true' && steps.deployment.outcome == 'failure'
+        run: sleep 30
+
+      - id: deployment2
+        if: steps.pages.outputs.enabled == 'true' && steps.deployment.outcome == 'failure'
         uses: actions/deploy-pages@v5
